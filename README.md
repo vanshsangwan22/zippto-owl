@@ -12,6 +12,7 @@ Zippto launched delivery from midnight to 4 AM in four cities and waived deliver
 - Since launch, night delivery produced **29,343 orders** and contribution margin of **−₹25.62 per night order**. Day orders contributed **₹94.88 per order**.
 - Night contribution margin per order ranges from **−₹5.61 in Bengaluru** to **−₹56.49 in Hyderabad**. Bengaluru 02:00–03:00 is the least-negative city-hour cell at **−₹4.33 per order**, and still does not break even.
 - Free delivery lifted night orders per assigned user by **14.85%** (95% CI for the absolute difference: 0.0670–0.1262 orders; *p* < 0.001), but lowered night contribution margin by **₹19.55 per assigned user**. The descriptive weekly lift declined to approximately zero by week 8.
+- The four-week weekday-seasonal baseline forecasts **12,156 night orders**, with an approximate conservative range of **7,445–17,652**; rolling backtest WAPE is 7.15%.
 - The CFO memo recommends modifying the program, ending the blanket waiver, and testing targeted operating changes before expansion.
 
 Detailed results: [12 business answers](reports/business_analysis.md), [unit economics](reports/unit_economics.md), [experiment analysis](reports/experiment_analysis.md), and [CFO memo](reports/cfo_memo.md).
@@ -20,7 +21,7 @@ Detailed results: [12 business answers](reports/business_analysis.md), [unit eco
 
 ![ZIPPT​​O OWL executive dashboard](assets/dashboard_overview.png)
 
-The dashboard has executive, night/day, city, customer, experiment, operations, and data-quality sections. City, date/week, hour band, day/night, and experiment group filters update the relevant views. The ZIP uploader lets a deployed instance load the challenge file without placing it in Git.
+The dashboard has executive, night/day, city, customer, experiment, forecast, Ask the Data, operations, and data-quality sections. City, date/week, hour band, day/night, and experiment group filters update the relevant views. The ZIP uploader lets a deployed instance load the challenge file without placing it in Git.
 
 ## Technology
 
@@ -63,6 +64,8 @@ src/data_cleaning.py         Normalize and validate source tables
 src/unit_economics.py        Build order economics and store-night allocations
 src/business_questions.py    Reproducible calculations for the 12 questions
 src/experiment.py            Assignment checks and user-level experiment analysis
+src/forecasting.py           Four-week weekday-seasonal demand forecast and backtest
+src/ask_data.py              Constrained natural-language question router
 src/dashboard_data.py        Prepare filtered dashboard tables
 tests/                       Cleaning, economics, experiment, and filter checks
 reports/                     Verified outputs and executive memo
@@ -109,8 +112,9 @@ The app is configured for Streamlit Community Cloud. Connect this GitHub reposit
 - Night store cost is supplied as a flat per-store-night rate; actual store-level costs could change city and hour rankings.
 - Pre-experiment activity is observable only from 3 August through 27 September; earlier customer history is unavailable.
 - The experiment includes eight complete post-launch weeks. Weekly novelty comparisons are descriptive and are not separately significance-tested.
-- The dashboard does not yet include the optional natural-language data assistant or demand forecast.
-- Future work: add DuckDB SQL cross-checks, a four-week night-demand forecast, and a grounded Ask the Data assistant.
+- The forecast uses a short history and omits holidays, weather, and operational changes.
+- Ask the Data uses explicit intent rules rather than a generative language model; it answers supported metrics and refuses unsupported questions.
+- Future work: add DuckDB SQL cross-checks, richer forecast regressors, and a broader verified question catalogue.
 
 ## AI methodology
 

@@ -7,6 +7,7 @@ import pandas as pd
 from src.data_cleaning import clean_dataset
 from src.data_loader import load_dataset
 from src.experiment import analyze_experiment
+from src.forecasting import forecast_night_demand
 from src.unit_economics import LAUNCH, calculate_unit_economics
 
 
@@ -15,6 +16,7 @@ def build_dashboard_data(archive: str | bytes) -> dict:
     cleaned = clean_dataset(source)
     unit = calculate_unit_economics(cleaned.orders, cleaned.stores, cleaned.cost_rider_by_hour, source["cost_sheet"])
     experiment = analyze_experiment(cleaned, unit)
+    forecast = forecast_night_demand(unit.orders, observed_night_end=unit.store_nights["order_date"].max())
 
     delivered = cleaned.orders.loc[cleaned.orders["status"].eq("DELIVERED")].copy()
     refunds = cleaned.orders.loc[cleaned.orders["status"].eq("REFUNDED")].groupby(
@@ -58,6 +60,7 @@ def build_dashboard_data(archive: str | bytes) -> dict:
         "cost_rider_by_hour": cleaned.cost_rider_by_hour.copy(),
         "quality": cleaned.quality.copy(),
         "experiment": experiment,
+        "forecast": forecast,
         "store_nights": unit.store_nights.copy(),
         "cost_sheet": source["cost_sheet"],
     }

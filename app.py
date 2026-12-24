@@ -11,6 +11,8 @@ import streamlit as st
 
 from src.dashboard_data import build_dashboard_data
 from src.dashboard_filters import apply_filters
+from src.ask_data import SUGGESTED_QUESTIONS, answer_question
+from src.forecasting import forecast_night_demand
 from src.unit_economics import LAUNCH
 
 st.set_page_config(page_title="ZIPPT​​O OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide", initial_sidebar_state="expanded")
@@ -255,6 +257,80 @@ def show_data_quality(model):
     st.caption("Full issue-by-issue row reconciliation: reports/data_quality_report.md")
 
 
+def show_forecast(model, cities, date_range, weeks, hour_band, day_night, experiment_group):
+    st.subheader("Four-week night demand forecast")
+    if weeks:
+        st.info("Clear the optional Week starts filter to forecast from a continuous date window.")
+        return
+    if hour_band != "All hours" or day_night == "Day":
+        st.info("The forecast target is the full 00:00–03:59 IST window. Select All hours and All dayparts to view it.")
+        return
+    end = date_range[1] if date_range and len(date_range) == 2 else model["store_nights"]["order_date"].max()
+    try:
+        forecast = forecast_night_demand(
+            model["orders"],
+            start_date=date_range[0] if date_range and len(date_range) == 2 else None,
+            end_date=end,
+            observed_night_end=model["store_nights"]["order_date"].max(),
+            cities=cities,
+            experiment_group=experiment_group,
+        )
+    except ValueError as exc:
+        st.warning(str(exc))
+        return
+    total = forecast.weekly[["predicted_night_orders", "lower_95_approx", "upper_95_approx"]].sum()
+    kpis = st.columns(3)
+    kpis[0].metric("Four-week night orders", f"{total['predicted_night_orders']:,.0f}")
+    kpis[1].metric("Rolling backtest MAE", f"{forecast.backtest['selected_mae']:.1f} / day")
+    kpis[2].metric("Backtest WAPE", f"{forecast.backtest['selected_wape_pct']:.2f}%")
+    history = model["orders"].loc[
+        model["orders"]["is_night"]
+        & model["orders"]["created_at_ist"].ge(LAUNCH)
+        & model["orders"]["order_date"].between(pd.Timestamp(forecast.backtest["training_start"]).date(), pd.Timestamp(forecast.backtest["training_end"]).date())
+    ]
+    if cities:
+        history = history.loc[history["city"].isin(cities)]
+    if experiment_group != "All groups":
+        history = history.loc[history["experiment_group"].eq(experiment_group)]
+    actual = history.groupby("order_date", as_index=False).agg(actual_orders=("order_id", "size"))
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=actual["order_date"], y=actual["actual_orders"], mode="lines", name="Observed", line={"color": COLORS["ink"], "width": 2}))
+    fig.add_trace(go.Scatter(x=forecast.daily["forecast_date"], y=forecast.daily["upper_95_approx"], mode="lines", line={"width": 0}, showlegend=False, name="Upper range"))
+    fig.add_trace(go.Scatter(x=forecast.daily["forecast_date"], y=forecast.daily["lower_95_approx"], mode="lines", line={"width": 0}, fill="tonexty", fillcolor="rgba(99,91,255,.16)", name="Approx. 95% range"))
+    fig.add_trace(go.Scatter(x=forecast.daily["forecast_date"], y=forecast.daily["predicted_night_orders"], mode="lines", name="Forecast", line={"color": COLORS["night"], "width": 3}))
+    fig.update_layout(title=f"Observed and forecast night orders · {forecast.backtest['method']}", xaxis_title="Date", yaxis_title="Delivered night orders")
+    st.plotly_chart(fig, width="stretch")
+    weekly = forecast.weekly.rename(columns={"forecast_week": "Week", "forecast_start": "Start", "forecast_end": "End", "predicted_night_orders": "Forecast orders", "lower_95_approx": "Approx. low", "upper_95_approx": "Approx. high"}).round(0)
+    st.dataframe(weekly, width="stretch", hide_index=True)
+    st.caption("The forecast responds to City, Date, and Experiment Group. It always models the complete night window; clear Week and Hour filters. Day/Night may be All or Night.")
+    st.caption(f"Backtest: {forecast.backtest['backtest_days']} rolling-origin days. The selected method was {forecast.backtest['method']} (MAE {forecast.backtest['selected_mae']:.1f}, WAPE {forecast.backtest['selected_wape_pct']:.2f}%). Ranges are approximate and not guarantees.")
+
+
+def show_ask_data(orders, model):
+    st.subheader("Ask the Data")
+    st.caption("Ask a natural-language question about verified Zippto metrics. Answers show their calculation and use the current dashboard filters where applicable.")
+    with st.expander("Example questions"):
+        for question in SUGGESTED_QUESTIONS:
+            st.markdown(f"- {question}")
+    if "ask_data_messages" not in st.session_state:
+        st.session_state.ask_data_messages = []
+    for message in st.session_state.ask_data_messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message.get("calculation"):
+                st.caption(f"Calculation: {message['calculation']}")
+            if message.get("scope"):
+                st.caption(message["scope"])
+            if message.get("table") is not None:
+                st.dataframe(message["table"], width="stretch", hide_index=True)
+    prompt = st.chat_input("Ask about profitability, customers, the experiment, or forecast…")
+    if prompt:
+        answer = answer_question(prompt, orders, model)
+        st.session_state.ask_data_messages.append({"role": "user", "content": prompt})
+        st.session_state.ask_data_messages.append({"role": "assistant", **answer})
+        st.rerun()
+
+
 st.markdown("""
 <style>
 .stApp { background: #F5F7FB; color: #17233C; }
@@ -291,7 +367,8 @@ orders_all = model["orders"]
 st.sidebar.markdown("## Filters")
 cities_available = sorted(orders_all["city"].dropna().unique())
 selected_cities = st.sidebar.multiselect("City", cities_available, default=cities_available)
-min_date, max_date = orders_all["order_date"].min(), orders_all["order_date"].max()
+min_date = orders_all["order_date"].min()
+max_date = max(orders_all["order_date"].max(), model["store_nights"]["order_date"].max())
 date_range = st.sidebar.date_input("Date range", value=(min_date, max_date), min_value=min_date, max_value=max_date)
 week_options = sorted(orders_all["week_start"].dropna().unique())
 selected_weeks = st.sidebar.multiselect("Week starts (optional)", week_options, format_func=lambda date: date.strftime("%d %b %Y"))
@@ -303,7 +380,7 @@ selected_group = st.sidebar.selectbox("Experiment group", ["All groups", "free_d
 filtered = apply_filters(orders_all, selected_cities, date_range, selected_weeks, selected_hour, selected_daypart, selected_group)
 st.sidebar.caption(f"{len(filtered):,} delivered orders in current scope")
 
-tabs = st.tabs(["Executive overview", "Night vs day", "City profitability", "Customer behaviour", "Experiment", "Operations", "Data quality"])
+tabs = st.tabs(["Executive overview", "Night vs day", "City profitability", "Customer behaviour", "Experiment", "Forecast", "Ask the Data", "Operations", "Data quality"])
 with tabs[0]:
     show_overview(filtered)
 with tabs[1]:
@@ -315,6 +392,10 @@ with tabs[3]:
 with tabs[4]:
     show_experiment(filtered, model, selected_cities, selected_group)
 with tabs[5]:
-    show_operations(filtered, model, selected_cities, date_range, selected_weeks)
+    show_forecast(model, selected_cities, date_range, selected_weeks, selected_hour, selected_daypart, selected_group)
 with tabs[6]:
+    show_ask_data(filtered, model)
+with tabs[7]:
+    show_operations(filtered, model, selected_cities, date_range, selected_weeks)
+with tabs[8]:
     show_data_quality(model)
