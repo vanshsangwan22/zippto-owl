@@ -27,6 +27,7 @@ The dashboard has executive, night/day, city, customer, experiment, forecast, As
 
 - Python 3.10+
 - Pandas and NumPy for data preparation and calculations
+- DuckDB SQL for an independent audit of the business answers and unit economics
 - SciPy and Statsmodels for experiment inference
 - Plotly for interactive charts
 - Streamlit for the dashboard
@@ -67,6 +68,7 @@ src/experiment.py            Assignment checks and user-level experiment analysi
 src/forecasting.py           Four-week weekday-seasonal demand forecast and backtest
 src/ask_data.py              Constrained natural-language question router
 src/dashboard_data.py        Prepare filtered dashboard tables
+sql/                         DuckDB business-question and unit-economics queries
 tests/                       Cleaning, economics, experiment, and filter checks
 reports/                     Verified outputs and executive memo
 assets/                      Dashboard screenshot
@@ -86,6 +88,8 @@ python -m src.build_clean_data
 python -m src.build_unit_economics
 python -m src.build_business_answers
 python -m src.build_experiment_analysis
+python -m src.build_forecast
+python -m src.build_sql_audit
 streamlit run app.py
 ```
 
@@ -114,7 +118,9 @@ The app is configured for Streamlit Community Cloud. Connect this GitHub reposit
 - The experiment includes eight complete post-launch weeks. Weekly novelty comparisons are descriptive and are not separately significance-tested.
 - The forecast uses a short history and omits holidays, weather, and operational changes.
 - Ask the Data uses explicit intent rules rather than a generative language model; it answers supported metrics and refuses unsupported questions.
-- Future work: add DuckDB SQL cross-checks, richer forecast regressors, and a broader verified question catalogue.
+- Future work: add richer forecast regressors and a broader verified question catalogue.
+
+The DuckDB audit is an independent implementation over the same cleaned inputs, not an independent source-data check. Its latest reconciliation is in [sql_audit.md](reports/sql_audit.md); all 29 value-level checks passed.
 
 ## AI methodology
 
