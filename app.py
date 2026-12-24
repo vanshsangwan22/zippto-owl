@@ -13,7 +13,7 @@ from src.dashboard_data import build_dashboard_data
 from src.dashboard_filters import apply_filters
 from src.unit_economics import LAUNCH
 
-st.set_page_config(page_title="ZIPPT​​O OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide")
+st.set_page_config(page_title="ZIPPT​​O OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide", initial_sidebar_state="expanded")
 
 COLORS = {"ink": "#17233C", "muted": "#64748B", "night": "#635BFF", "day": "#13B8A6", "amber": "#F6A609", "red": "#E66A6A", "paper": "#F5F7FB"}
 DEFAULT_ARCHIVE = Path("data/raw/zippto_night_owl_v1.1.zip")
@@ -60,6 +60,7 @@ def show_overview(orders):
         for col, (label, value) in zip(cols, kpis[start:start + 4]):
             with col:
                 st.metric(label, value)
+    st.caption("Contribution margin uses the supplied 22% goods margin, delivery fees, refunds, rider and packaging costs. Night store operating costs are included after the 28 Sep launch date; pre-launch rows do not incur those launch-specific fixed costs.")
     left, right = st.columns([1.45, 1])
     daily = orders.groupby(["order_date", "day_night"], as_index=False).agg(orders=("order_id", "size"))
     with left:
@@ -259,9 +260,13 @@ st.markdown("""
 .stApp { background: #F5F7FB; color: #17233C; }
 .block-container { max-width: 1440px; padding-top: 1.4rem; }
 div[data-testid="stMetric"] { background: white; border: 1px solid #E5EAF2; border-radius: 14px; padding: 14px 16px; box-shadow: 0 3px 14px rgba(25, 42, 70, .04); }
-div[data-testid="stMetricLabel"] { color: #64748B; font-weight: 600; }
-div[data-testid="stMetricValue"] { color: #17233C; font-weight: 700; }
+div[data-testid="stMetricLabel"], div[data-testid="stMetricLabel"] * { color: #64748B !important; font-weight: 600; opacity: 1 !important; }
+div[data-testid="stMetricValue"], div[data-testid="stMetricValue"] * { color: #17233C !important; font-weight: 700; }
 section[data-testid="stSidebar"] { background: #FFFFFF; border-right: 1px solid #E5EAF2; }
+button[data-baseweb="tab"] p { color: #64748B !important; }
+button[data-baseweb="tab"][aria-selected="true"] p { color: #635BFF !important; }
+header[data-testid="stHeader"] { background: transparent; }
+.stAppDeployButton, [data-testid="stToolbar"] { display: none !important; }
 h1, h2, h3 { letter-spacing: -.025em; }
 </style>
 """, unsafe_allow_html=True)
