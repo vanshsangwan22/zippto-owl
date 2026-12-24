@@ -2,18 +2,36 @@
 
 ## Phase 1 inspection status
 
-The project workspace was empty at inspection time. No Git repository, source files, dataset, or `questions.md` file were present.
+The supplied archive `/Users/vansh/Downloads/1797833337810-zippto_night_owl_v1.1.zip` is available and is suitable for the requested project. It contains the dataset and `questions.md`. The original archive is outside this repository and has not been modified.
 
-I searched the workspace, the Codex attachment directory, and the user's Desktop and Downloads folders for ZIP files and `questions.md`. The ZIP files found were unrelated (Airbnb project files, images, a document, and a face-recognition dataset). No Zippto dataset was found. Because the source data is unavailable, its tables, columns, row counts, data types, relationships, costs, and experiment assignments cannot yet be inspected. No data-derived assumptions or findings have been made.
+### Archive inventory
 
-### Files available
+| File | Rows / format | Columns or contents |
+|---|---:|---|
+| `orders.csv` | 340,249 rows | `order_id`, `customer_id`, `store_id`, `rider_id`, `city`, `created_at`, `source_system`, `status`, `gmv`, `discount`, `delivery_fee`, `promo_code`, `promised_minutes`, `delivered_minutes`, `is_test` |
+| `customers.csv` | 42,000 rows | `customer_id`, `city`, `signup_date` |
+| `stores.csv` | 28 rows | `store_id`, `city`, `night_enabled` |
+| `riders.csv` | 240 rows | `rider_id`, `city` |
+| `experiment_assignment.csv` | 42,000 rows | `customer_id`, `experiment_group`, `assigned_at` |
+| `cost_rider_by_hour.csv` | 24 rows | `hour`, `rider_cost_per_order` |
+| `cost_sheet.json` | JSON | Goods margin 22%; packaging INR 7/order; night store INR 2,300/store/night; net-revenue and store-cost notes |
+| `questions.md` | Markdown | Definitions and all 12 required business questions |
+| `README.md` | Markdown | Dataset description and stated data issues |
 
-| Location | Contents | Relevance |
-|---|---|---|
-| Project workspace | Empty | Target repository |
-| User-provided pasted prompt | Build requirements and business questions | Project specification |
-| Desktop and Downloads ZIP files | Unrelated projects and media | No Zippto data identified |
-| `questions.md` | Not found | Required source for exact question validation |
+### Verified structure and relationships
+
+- Orders span 3 August through 23 November 2026, matching 16 weeks of coverage. The source has 321,328 delivered, 10,128 refunded, and 8,793 cancelled rows before cleaning; 917 rows are marked as tests.
+- There are four canonical cities. Raw order city values include 13 spelling/case variants, while customers, stores, and riders use the four canonical spellings.
+- All 102,224 `legacy_pos` order timestamps end in `Z` and are UTC-stamped; all 238,025 `app` timestamps are naive local timestamps. Both formats must be normalized to IST before applying day/night and launch cutoffs.
+- There are 1,133 exact duplicate rows. Repeated `order_id` values also include cross-source versions whose timestamp/city formatting differs, so duplicate handling must use business keys and normalized values rather than only exact-row equality.
+- Refund rows have negative GMV and IDs suffixed with `-R`. Removing that suffix links every refund row (10,128 rows, 10,005 unique refunded orders) to a delivered order ID. Refund rows must be retained for financial calculations and excluded from the delivered-order denominator.
+- All 42,000 customer IDs match between the customer and experiment-assignment tables. The groups have 21,098 free-delivery and 20,902 control assignments, all dated 28 September 2026.
+- All order store and rider IDs match their dimensions. The 917 order rows with unmatched customer IDs are all marked test orders, supporting removal of those test records.
+- Each city has seven stores, four night-enabled and three not night-enabled. The hourly rider cost table covers all hours; cost is INR 58 for 00:00–03:00, INR 42 for 04:00–05:00 and 22:00–23:00, and INR 34 for 06:00–21:00.
+
+### Phase 1 conclusion
+
+The data package has the required ingredients for data cleaning, unit economics, all 12 business questions, experiment analysis, and the planned dashboard. The notable implementation detail is that refund rows link through the `-R` suffix, rather than sharing the delivered row's exact `order_id`. Preserve raw data and verify duplicate resolution after timestamp normalization in the cleaning phase.
 
 ## Implementation plan
 
@@ -65,6 +83,6 @@ I searched the workspace, the Codex attachment directory, and the user's Desktop
 3. Check documentation links and ensure raw data and sensitive information are excluded from Git.
 4. Commit each completed, tested milestone with a concise message; do not create empty or backdated commits.
 
-## Immediate dependency
+## Immediate next step
 
-Phase 1 cannot be completed until the actual Zippto dataset ZIP and `questions.md` are available. Please provide those files or their exact paths. Once present, the next step is to inspect the archive and all source tables before implementing cleaning or analysis.
+Phase 1 inspection is complete. The next phase can begin with data-quality profiling and documented cleaning rules. Do not calculate or publish business findings until cleaning and financial joins have been implemented and validated.
