@@ -1,0 +1,315 @@
+"""ZIPPPTO OWL: Night Delivery Intelligence dashboard."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from src.dashboard_data import build_dashboard_data
+from src.dashboard_filters import apply_filters
+from src.unit_economics import LAUNCH
+
+st.set_page_config(page_title="ZIPPT​​O OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide")
+
+COLORS = {"ink": "#17233C", "muted": "#64748B", "night": "#635BFF", "day": "#13B8A6", "amber": "#F6A609", "red": "#E66A6A", "paper": "#F5F7FB"}
+DEFAULT_ARCHIVE = Path("data/raw/zippto_night_owl_v1.1.zip")
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def cached_dashboard_data(zip_bytes: bytes) -> dict:
+    return build_dashboard_data(zip_bytes)
+
+
+def currency(value: float) -> str:
+    return f"₹{value:,.0f}"
+
+
+def money_axis(fig):
+    fig.update_yaxes(tickprefix="₹", separatethousands=True)
+    return fig
+
+
+def show_empty(message="No delivered orders match these filters."):
+    st.info(message)
+
+
+def show_overview(orders):
+    st.subheader("Executive overview")
+    if orders.empty:
+        show_empty()
+        return
+    customers = orders.groupby("customer_id").size()
+    repeat_rate = customers.ge(2).mean() * 100
+    night_share = orders["is_night"].mean() * 100
+    on_time = orders["delivered_minutes"].le(orders["promised_minutes"]).mean() * 100
+    kpis = [
+        ("Delivered orders", f"{len(orders):,}"),
+        ("Net GMV", currency(orders["net_gmv"].sum())),
+        ("Average order value", currency(orders["gmv"].mean())),
+        ("Contribution margin", currency(orders["contribution_margin"].sum())),
+        ("Night order share", f"{night_share:.1f}%"),
+        ("Repeat customer rate", f"{repeat_rate:.1f}%"),
+        ("On-time delivery", f"{on_time:.1f}%"),
+    ]
+    for start in range(0, len(kpis), 4):
+        cols = st.columns(4)
+        for col, (label, value) in zip(cols, kpis[start:start + 4]):
+            with col:
+                st.metric(label, value)
+    left, right = st.columns([1.45, 1])
+    daily = orders.groupby(["order_date", "day_night"], as_index=False).agg(orders=("order_id", "size"))
+    with left:
+        fig = px.area(daily, x="order_date", y="orders", color="day_night", color_discrete_map={"Night": COLORS["night"], "Day": COLORS["day"]}, title="Delivered order trend")
+        st.plotly_chart(fig, width="stretch")
+    with right:
+        mix = orders.groupby("day_night", as_index=False).agg(orders=("order_id", "size"), net_gmv=("net_gmv", "sum"))
+        fig = px.bar(mix, x="day_night", y="orders", color="day_night", color_discrete_map={"Night": COLORS["night"], "Day": COLORS["day"]}, title="Night and day order mix", text_auto=",.0f")
+        fig.update_layout(showlegend=False)
+        st.plotly_chart(fig, width="stretch")
+
+
+def show_day_night(orders):
+    st.subheader("Night versus day")
+    if orders.empty:
+        show_empty()
+        return
+    summary = orders.groupby("day_night", as_index=False).agg(
+        delivered_orders=("order_id", "size"),
+        gross_gmv=("gmv", "sum"), net_gmv=("net_gmv", "sum"),
+        aov=("gmv", "mean"), cm_per_order=("contribution_margin", "mean"),
+        on_time_pct=("delivered_minutes", lambda s: s.le(orders.loc[s.index, "promised_minutes"]).mean() * 100),
+    )
+    c1, c2 = st.columns(2)
+    with c1:
+        fig = px.bar(summary, x="day_night", y="delivered_orders", color="day_night", color_discrete_map={"Night": COLORS["night"], "Day": COLORS["day"]}, title="Delivered orders", text_auto=",.0f")
+        st.plotly_chart(fig, width="stretch")
+    with c2:
+        fig = px.bar(summary, x="day_night", y="aov", color="day_night", color_discrete_map={"Night": COLORS["night"], "Day": COLORS["day"]}, title="Average order value", text_auto=".2f")
+        money_axis(fig)
+        st.plotly_chart(fig, width="stretch")
+    st.dataframe(summary.rename(columns={"day_night": "Daypart", "delivered_orders": "Orders", "gross_gmv": "GMV (₹)", "net_gmv": "Net GMV (₹)", "aov": "AOV (₹)", "cm_per_order": "CM / order (₹)", "on_time_pct": "On-time %"}).round(2), width="stretch", hide_index=True)
+
+
+def show_city(orders):
+    st.subheader("City profitability")
+    if orders.empty:
+        show_empty()
+        return
+    city = orders.groupby(["city", "day_night"], as_index=False).agg(
+        orders=("order_id", "size"),
+        cm=("contribution_margin", "sum"),
+        cm_per_order=("contribution_margin", "mean"),
+        net_gmv=("net_gmv", "sum"),
+    )
+    left, right = st.columns(2)
+    with left:
+        fig = px.bar(city, x="city", y="cm_per_order", color="day_night", barmode="group", color_discrete_map={"Night": COLORS["night"], "Day": COLORS["day"]}, title="Contribution margin per delivered order")
+        money_axis(fig)
+        st.plotly_chart(fig, width="stretch")
+    with right:
+        fig = px.bar(city, x="city", y="net_gmv", color="day_night", barmode="group", color_discrete_map={"Night": COLORS["night"], "Day": COLORS["day"]}, title="Net GMV by city and daypart")
+        money_axis(fig)
+        st.plotly_chart(fig, width="stretch")
+    st.dataframe(city.rename(columns={"city": "City", "day_night": "Daypart", "orders": "Orders", "cm": "Contribution margin (₹)", "cm_per_order": "CM / order (₹)", "net_gmv": "Net GMV (₹)"}).round(2), width="stretch", hide_index=True)
+
+
+def show_customers(orders):
+    st.subheader("Customer behaviour")
+    if orders.empty:
+        show_empty()
+        return
+    activity = orders.groupby("customer_id").agg(
+        total_orders=("order_id", "size"),
+        night_orders=("is_night", "sum"),
+        day_orders=("is_night", lambda s: (~s).sum()),
+    )
+    active_night = activity.loc[activity["night_orders"].gt(0)]
+    left, right = st.columns(2)
+    with left:
+        freq = activity["total_orders"].value_counts().sort_index().rename_axis("Orders per customer").reset_index(name="Customers")
+        fig = px.bar(freq.loc[freq["Orders per customer"].le(15)], x="Orders per customer", y="Customers", title="Order frequency per active customer")
+        st.plotly_chart(fig, width="stretch")
+    with right:
+        behavior = pd.DataFrame({"Night customers": ["Night orders", "Day orders"], "Mean orders": [active_night["night_orders"].mean(), active_night["day_orders"].mean()]})
+        fig = px.bar(behavior, x="Night customers", y="Mean orders", title="Night customers' ordering behaviour")
+        st.plotly_chart(fig, width="stretch")
+    repeat = active_night["night_orders"].ge(2).mean() * 100 if len(active_night) else 0
+    st.caption(f"Night repeat rate in the selected scope: {repeat:.2f}% across {len(active_night):,} night customers. Day orders are measured within the same filtered date/hour/group scope.")
+
+
+def show_experiment(orders, model, cities, selected_group):
+    st.subheader("Experiment results")
+    if orders.empty:
+        show_empty("No delivered orders match these filters. Assigned users remain in the group denominators.")
+    assignments = model["assignments"].merge(model["customers"][["customer_id", "city"]], on="customer_id", validate="one_to_one")
+    if cities:
+        assignments = assignments.loc[assignments["city"].isin(cities)]
+    if selected_group != "All groups":
+        assignments = assignments.loc[assignments["experiment_group"].eq(selected_group)]
+    order_scope = orders.loc[orders["created_at_ist"].ge(LAUNCH)]
+    user_orders = order_scope.groupby("customer_id").agg(
+        order_count=("order_id", "size"),
+        night_orders=("is_night", "sum"),
+        gmv_per_user=("gmv", "sum"),
+        cm_per_user=("contribution_margin", "sum"),
+    )
+    users = assignments.merge(user_orders, left_on="customer_id", right_index=True, how="left")
+    for column in ["order_count", "night_orders", "gmv_per_user", "cm_per_user"]:
+        users[column] = users[column].fillna(0.0)
+    summary = users.groupby("experiment_group", as_index=False).agg(
+        assigned_users=("customer_id", "nunique"),
+        night_orders_per_user=("night_orders", "mean"),
+        orders_per_user=("order_count", "mean"),
+        gmv_per_user=("gmv_per_user", "mean"),
+        cm_per_user=("cm_per_user", "mean"),
+        total_orders=("order_count", "sum"),
+        total_gmv=("gmv_per_user", "sum"),
+    )
+    summary["aov"] = summary["total_gmv"].div(summary["total_orders"].where(summary["total_orders"].gt(0)))
+    left, right = st.columns(2)
+    with left:
+        fig = px.bar(summary, x="experiment_group", y="night_orders_per_user", color="experiment_group", title="Night orders per assigned user", text_auto=".3f")
+        st.plotly_chart(fig, width="stretch")
+    with right:
+        fig = px.bar(summary, x="experiment_group", y="cm_per_user", color="experiment_group", title="Contribution margin per assigned user", text_auto=".2f")
+        money_axis(fig)
+        st.plotly_chart(fig, width="stretch")
+    st.dataframe(summary.rename(columns={"experiment_group": "Group", "assigned_users": "Assigned users", "night_orders_per_user": "Night orders / user", "orders_per_user": "Orders / user", "gmv_per_user": "GMV / user (₹)", "aov": "AOV / order (₹)", "cm_per_user": "CM / user (₹)"})[["Group", "Assigned users", "Night orders / user", "Orders / user", "GMV / user (₹)", "AOV / order (₹)", "CM / user (₹)"]].round(3), width="stretch", hide_index=True)
+    trend = order_scope.groupby(["week_start", "experiment_group"], as_index=False).agg(night_orders=("is_night", "sum"), orders=("order_id", "size"))
+    denominators = assignments.groupby("experiment_group")["customer_id"].nunique()
+    trend["night_orders_per_user"] = trend.apply(lambda row: row["night_orders"] / denominators[row["experiment_group"]], axis=1)
+    fig = px.line(trend, x="week_start", y="night_orders_per_user", color="experiment_group", markers=True, title="Night demand trend per assigned user")
+    st.plotly_chart(fig, width="stretch")
+    if selected_group != "All groups":
+        st.info("The experiment-group filter selects one arm. Choose All groups to compare treatment with control.")
+    st.caption("These dashboard values update with the filters. The full-population statistical analysis, confidence intervals, and randomization checks are in reports/experiment_analysis.md.")
+
+
+def show_operations(orders, model, cities, date_range, weeks):
+    st.subheader("Operational intelligence")
+    if orders.empty:
+        show_empty()
+        return
+    demand = orders.groupby("hour", as_index=False).agg(orders=("order_id", "size"), rider_cost=("rider_cost", "mean"), avg_delay=("delivered_minutes", lambda s: (s - orders.loc[s.index, "promised_minutes"]).mean()))
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=demand["hour"], y=demand["orders"], name="Orders", marker_color=COLORS["night"]))
+    fig.add_trace(go.Scatter(x=demand["hour"], y=demand["rider_cost"], name="Rider cost / order (₹)", yaxis="y2", line={"color": COLORS["amber"], "width": 3}))
+    fig.update_layout(title="Hourly demand and rider cost", xaxis_title="Local hour (IST)", yaxis={"title": "Orders"}, yaxis2={"title": "Rider cost (₹)", "overlaying": "y", "side": "right"})
+    st.plotly_chart(fig, width="stretch")
+    left, right = st.columns(2)
+    with left:
+        delay = orders.assign(delay=orders["delivered_minutes"] - orders["promised_minutes"]).groupby("hour", as_index=False).agg(mean_delay=("delay", "mean"), late_share=("delay", lambda x: x.gt(0).mean() * 100))
+        fig = px.line(delay, x="hour", y="mean_delay", markers=True, title="Average delivery delay by local hour")
+        fig.update_yaxes(title="Minutes (negative is early)")
+        st.plotly_chart(fig, width="stretch")
+    with right:
+        cost = orders.groupby("day_night", as_index=False).agg(rider_cost=("rider_cost", "mean"), packaging_cost=("packaging_cost", "mean"), store_cost=("store_cost", "mean"))
+        long = cost.melt(id_vars="day_night", var_name="Cost type", value_name="INR / order")
+        fig = px.bar(long, x="day_night", y="INR / order", color="Cost type", barmode="group", title="Average cost per delivered order")
+        money_axis(fig)
+        st.plotly_chart(fig, width="stretch")
+    store_nights = model["store_nights"].copy()
+    if cities:
+        store_nights = store_nights.loc[store_nights["city"].isin(cities)]
+    if date_range and len(date_range) == 2:
+        store_nights = store_nights.loc[store_nights["order_date"].between(date_range[0], date_range[1])]
+    if weeks:
+        nights_date = pd.to_datetime(store_nights["order_date"])
+        store_nights["week_start"] = (nights_date.dt.normalize() - pd.to_timedelta(nights_date.dt.weekday, unit="D")).dt.date
+        store_nights = store_nights.loc[store_nights["week_start"].isin(weeks)]
+    store_cost_cols = st.columns(3)
+    with store_cost_cols[0]:
+        st.metric("Night store-nights", f"{len(store_nights):,}")
+    with store_cost_cols[1]:
+        st.metric("Zero-order store-nights", f"{int(store_nights['is_zero_order_night'].sum()):,}")
+    with store_cost_cols[2]:
+        st.metric("Night store fixed cost", currency(store_nights["fixed_cost_inr"].sum()))
+    st.caption("Store-night totals follow City, Date, and Week filters. Fixed store costs are operation-level costs, so Hour, Day/Night, and Experiment Group filters do not split them.")
+    by_city = store_nights.groupby("city", as_index=False).agg(store_nights=("store_id", "size"), zero_order_nights=("is_zero_order_night", "sum"), fixed_cost=("fixed_cost_inr", "sum"))
+    st.dataframe(by_city.rename(columns={"city": "City", "store_nights": "Store-nights", "zero_order_nights": "Zero-order store-nights", "fixed_cost": "Fixed cost (₹)"}), width="stretch", hide_index=True)
+
+
+def show_data_quality(model):
+    st.subheader("Data quality")
+    quality = model["quality"]
+    cols = st.columns(4)
+    items = [
+        ("Raw rows", quality["raw_rows"]),
+        ("Clean delivered", quality["cleaned_delivered_rows"]),
+        ("Duplicate rows removed", quality["duplicate_order_rows_removed"]),
+        ("UTC timestamps converted", quality["utc_timestamp_rows"]),
+        ("Raw test rows", quality["raw_test_rows_flagged"]),
+        ("Unknown city rows", quality["unknown_city_rows"]),
+        ("Invalid required rows", quality["invalid_required_rows"]),
+        ("Unmatched refunds", quality["unmatched_refund_rows"]),
+    ]
+    for index, (label, value) in enumerate(items):
+        with cols[index % 4]:
+            st.metric(label, f"{value:,}")
+    st.markdown("City aliases were mapped to four canonical cities. `legacy_pos` UTC values were converted to IST; `app` timestamps were localized as IST. Refund rows were retained and linked by the `-R` suffix.")
+    st.caption("Full issue-by-issue row reconciliation: reports/data_quality_report.md")
+
+
+st.markdown("""
+<style>
+.stApp { background: #F5F7FB; color: #17233C; }
+.block-container { max-width: 1440px; padding-top: 1.4rem; }
+div[data-testid="stMetric"] { background: white; border: 1px solid #E5EAF2; border-radius: 14px; padding: 14px 16px; box-shadow: 0 3px 14px rgba(25, 42, 70, .04); }
+div[data-testid="stMetricLabel"] { color: #64748B; font-weight: 600; }
+div[data-testid="stMetricValue"] { color: #17233C; font-weight: 700; }
+section[data-testid="stSidebar"] { background: #FFFFFF; border-right: 1px solid #E5EAF2; }
+h1, h2, h3 { letter-spacing: -.025em; }
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown("# 🦉 ZIPPT​​O OWL")
+st.markdown("### Night Delivery Intelligence · India")
+st.caption("Profitability, customer behaviour, and experiment evidence for Zippto's late-night delivery strategy.")
+
+uploaded = st.sidebar.file_uploader("Dataset ZIP", type=["zip"], help="On Streamlit Cloud, upload the supplied Zippto v1.1 dataset ZIP. It is never added to the repository.")
+if uploaded is not None:
+    archive_bytes = uploaded.getvalue()
+elif DEFAULT_ARCHIVE.is_file():
+    archive_bytes = DEFAULT_ARCHIVE.read_bytes()
+else:
+    st.info("Upload the supplied `zippto_night_owl_v1.1.zip` file to open the dashboard.")
+    st.stop()
+
+with st.spinner("Preparing the cleaned analytical tables…"):
+    model = cached_dashboard_data(archive_bytes)
+orders_all = model["orders"]
+
+st.sidebar.markdown("## Filters")
+cities_available = sorted(orders_all["city"].dropna().unique())
+selected_cities = st.sidebar.multiselect("City", cities_available, default=cities_available)
+min_date, max_date = orders_all["order_date"].min(), orders_all["order_date"].max()
+date_range = st.sidebar.date_input("Date range", value=(min_date, max_date), min_value=min_date, max_value=max_date)
+week_options = sorted(orders_all["week_start"].dropna().unique())
+selected_weeks = st.sidebar.multiselect("Week starts (optional)", week_options, format_func=lambda date: date.strftime("%d %b %Y"))
+hour_options = ["All hours"] + sorted(orders_all["hour_band"].unique())
+selected_hour = st.sidebar.selectbox("Hour band", hour_options)
+selected_daypart = st.sidebar.selectbox("Day / night", ["All dayparts", "Night", "Day"])
+selected_group = st.sidebar.selectbox("Experiment group", ["All groups", "free_delivery", "control"])
+
+filtered = apply_filters(orders_all, selected_cities, date_range, selected_weeks, selected_hour, selected_daypart, selected_group)
+st.sidebar.caption(f"{len(filtered):,} delivered orders in current scope")
+
+tabs = st.tabs(["Executive overview", "Night vs day", "City profitability", "Customer behaviour", "Experiment", "Operations", "Data quality"])
+with tabs[0]:
+    show_overview(filtered)
+with tabs[1]:
+    show_day_night(filtered)
+with tabs[2]:
+    show_city(filtered)
+with tabs[3]:
+    show_customers(filtered)
+with tabs[4]:
+    show_experiment(filtered, model, selected_cities, selected_group)
+with tabs[5]:
+    show_operations(filtered, model, selected_cities, date_range, selected_weeks)
+with tabs[6]:
+    show_data_quality(model)

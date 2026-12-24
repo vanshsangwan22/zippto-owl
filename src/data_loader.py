@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -19,14 +20,20 @@ REQUIRED_FILES = {
 }
 
 
-def load_dataset(archive_path: str | Path) -> dict[str, pd.DataFrame | dict | str]:
+def load_dataset(archive_path: str | Path | bytes) -> dict[str, pd.DataFrame | dict | str]:
     """Read all required source tables directly from the ZIP without changing it."""
-    path = Path(archive_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Dataset archive not found: {path}")
+    if isinstance(archive_path, bytes):
+        archive_source = BytesIO(archive_path)
+        label = "uploaded archive"
+    else:
+        path = Path(archive_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Dataset archive not found: {path}")
+        archive_source = path
+        label = str(path)
 
     try:
-        with ZipFile(path) as archive:
+        with ZipFile(archive_source) as archive:
             names = set(archive.namelist())
             missing = [member for member in REQUIRED_FILES.values() if member not in names]
             if missing:
@@ -45,4 +52,4 @@ def load_dataset(archive_path: str | Path) -> dict[str, pd.DataFrame | dict | st
                         data[key] = file.read().decode("utf-8")
             return data
     except BadZipFile as exc:
-        raise ValueError(f"Not a readable ZIP archive: {path}") from exc
+        raise ValueError(f"Not a readable ZIP archive: {label}") from exc
