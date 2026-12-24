@@ -16,6 +16,7 @@ Zippto launched delivery from midnight to 4 AM in four cities and waived deliver
 - The CFO memo recommends modifying the program, ending the blanket waiver, and testing targeted operating changes before expansion.
 
 Detailed results: [12 business answers](reports/business_analysis.md), [unit economics](reports/unit_economics.md), [experiment analysis](reports/experiment_analysis.md), and [CFO memo](reports/cfo_memo.md).
+The compiled submission is [final_report.pdf](reports/final_report.pdf).
 
 ## Dashboard
 
@@ -31,6 +32,7 @@ The dashboard has executive, night/day, city, customer, experiment, forecast, As
 - SciPy and Statsmodels for experiment inference
 - Plotly for interactive charts
 - Streamlit for the dashboard
+- ReportLab for the reproducible final PDF report
 - pytest for focused calculation and filter tests
 
 ## Dataset
@@ -68,6 +70,7 @@ src/experiment.py            Assignment checks and user-level experiment analysi
 src/forecasting.py           Four-week weekday-seasonal demand forecast and backtest
 src/ask_data.py              Constrained natural-language question router
 src/dashboard_data.py        Prepare filtered dashboard tables
+src/build_final_report.py    Rebuild the submission PDF from verified results
 sql/                         DuckDB business-question and unit-economics queries
 tests/                       Cleaning, economics, experiment, and filter checks
 reports/                     Verified outputs and executive memo
@@ -90,6 +93,7 @@ python -m src.build_business_answers
 python -m src.build_experiment_analysis
 python -m src.build_forecast
 python -m src.build_sql_audit
+python -m src.build_final_report
 streamlit run app.py
 ```
 
