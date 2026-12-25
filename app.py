@@ -1,4 +1,4 @@
-"""ZIPPPTO OWL: Night Delivery Intelligence dashboard."""
+"""ZIPPTO OWL: Night Delivery Intelligence dashboard."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from src.ask_data import SUGGESTED_QUESTIONS, answer_question
 from src.forecasting import forecast_night_demand
 from src.unit_economics import LAUNCH
 
-st.set_page_config(page_title="ZIPPT​​O OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="ZIPPTO OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide", initial_sidebar_state="expanded")
 
 COLORS = {"ink": "#17233C", "muted": "#64748B", "night": "#635BFF", "day": "#13B8A6", "amber": "#F6A609", "red": "#E66A6A", "paper": "#F5F7FB"}
 DEFAULT_ARCHIVE = Path("data/raw/zippto_night_owl_v1.1.zip")
@@ -347,7 +347,7 @@ h1, h2, h3 { letter-spacing: -.025em; }
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown("# 🦉 ZIPPT​​O OWL")
+st.markdown("# 🦉 ZIPPTO OWL")
 st.markdown("### Night Delivery Intelligence · India")
 st.caption("Profitability, customer behaviour, and experiment evidence for Zippto's late-night delivery strategy.")
 

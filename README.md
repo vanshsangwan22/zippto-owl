@@ -20,7 +20,7 @@ The compiled submission is [final_report.pdf](reports/final_report.pdf).
 
 ## Dashboard
 
-![ZIPPT​​O OWL executive dashboard](assets/dashboard_overview.png)
+![ZIPPTO OWL executive dashboard](assets/dashboard_overview.png)
 
 The dashboard has executive, night/day, city, customer, experiment, forecast, Ask the Data, operations, and data-quality sections. City, date/week, hour band, day/night, and experiment group filters update the relevant views. The ZIP uploader lets a deployed instance load the challenge file without placing it in Git.
 
@@ -94,7 +94,7 @@ python -m src.build_experiment_analysis
 python -m src.build_forecast
 python -m src.build_sql_audit
 python -m src.build_final_report
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 On macOS, when the ZIP is in Downloads, the copy command is:
