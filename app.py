@@ -128,6 +128,17 @@ def show_city(orders):
         money_axis(fig)
         st.plotly_chart(fig, width="stretch")
     st.dataframe(city.rename(columns={"city": "City", "day_night": "Daypart", "orders": "Orders", "cm": "Contribution margin (₹)", "cm_per_order": "CM / order (₹)", "net_gmv": "Net GMV (₹)"}).round(2), width="stretch", hide_index=True)
+    hourly = orders.groupby(["hour", "city"], as_index=False).agg(
+        orders=("order_id", "size"), cm_per_order=("contribution_margin", "mean")
+    )
+    fig = px.line(
+        hourly, x="hour", y="cm_per_order", color="city", markers=True,
+        hover_data={"orders": ":,", "cm_per_order": ":.2f"},
+        title="Contribution margin per order by hour and city",
+    )
+    fig.update_xaxes(dtick=1, title="Local hour (IST)")
+    fig.update_yaxes(title="Contribution margin per delivered order (₹)", tickprefix="₹")
+    st.plotly_chart(fig, width="stretch")
 
 
 def show_customers(orders):
@@ -192,6 +203,42 @@ def show_experiment(orders, model, cities, selected_group):
         money_axis(fig)
         st.plotly_chart(fig, width="stretch")
     st.dataframe(summary.rename(columns={"experiment_group": "Group", "assigned_users": "Assigned users", "night_orders_per_user": "Night orders / user", "orders_per_user": "Orders / user", "gmv_per_user": "GMV / user (₹)", "aov": "AOV / order (₹)", "cm_per_user": "CM / user (₹)"})[["Group", "Assigned users", "Night orders / user", "Orders / user", "GMV / user (₹)", "AOV / order (₹)", "CM / user (₹)"]].round(3), width="stretch", hide_index=True)
+    st.markdown("#### Full-population experiment inference")
+    metrics = model["experiment"].metrics.set_index("metric")
+    inference_specs = [
+        ("night_conversion", "Night conversion", "percent"),
+        ("night_orders", "Night orders / assigned user", "count"),
+        ("all_orders", "All orders / assigned user", "count"),
+        ("mean_order_value_when_active", "AOV / active user", "money"),
+        ("contribution_margin", "Contribution margin / assigned user", "money"),
+        ("night_contribution_margin", "Night CM / assigned user", "money"),
+    ]
+    inference_rows = []
+    for metric_name, label, value_type in inference_specs:
+        row = metrics.loc[metric_name]
+        scale = 100 if value_type == "percent" else 1
+        def fmt(value):
+            value *= scale
+            return f"₹{value:,.2f}" if value_type == "money" else (f"{value:.2f}%" if value_type == "percent" else f"{value:.4f}")
+        if value_type == "percent":
+            difference = f"{row['difference'] * 100:.2f} pp"
+            interval = f"{row['difference_ci_low'] * 100:.2f} to {row['difference_ci_high'] * 100:.2f} pp"
+        else:
+            difference = fmt(row["difference"])
+            interval = f"{fmt(row['difference_ci_low'])} to {fmt(row['difference_ci_high'])}"
+        p_adjusted = row["p_value_holm_secondary"]
+        inference_rows.append({
+            "Outcome": label,
+            "Control": fmt(row["control_mean"]),
+            "Free delivery": fmt(row["free_mean"]),
+            "Difference (free − control)": difference,
+            "95% CI for difference": interval,
+            "Relative lift": f"{row['relative_lift_pct']:.2f}%" if pd.notna(row["relative_lift_pct"]) else "—",
+            "p-value": "<0.001" if row["p_value"] < 0.001 else f"{row['p_value']:.3f}",
+            "Holm p": "—" if pd.isna(p_adjusted) else ("<0.001" if p_adjusted < 0.001 else f"{p_adjusted:.3f}"),
+        })
+    st.dataframe(pd.DataFrame(inference_rows), width="stretch", hide_index=True)
+    st.caption("Randomized full-population, user-level intention-to-treat estimates; zero-order assigned users are included. This inference remains full-population while the descriptive charts above respond to dashboard filters. Secondary p-values use Holm adjustment; the primary night-order outcome is unadjusted.")
     trend = order_scope.groupby(["week_start", "experiment_group"], as_index=False).agg(night_orders=("is_night", "sum"), orders=("order_id", "size"))
     denominators = assignments.groupby("experiment_group")["customer_id"].nunique()
     trend["night_orders_per_user"] = trend.apply(lambda row: row["night_orders"] / denominators[row["experiment_group"]], axis=1)
@@ -199,7 +246,7 @@ def show_experiment(orders, model, cities, selected_group):
     st.plotly_chart(fig, width="stretch")
     if selected_group != "All groups":
         st.info("The experiment-group filter selects one arm. Choose All groups to compare treatment with control.")
-    st.caption("These dashboard values update with the filters. The full-population statistical analysis, confidence intervals, and randomization checks are in reports/experiment_analysis.md.")
+    st.caption("Randomization and pre-period balance checks are in reports/experiment_analysis.md.")
 
 
 def show_operations(orders, model, cities, date_range, weeks):
