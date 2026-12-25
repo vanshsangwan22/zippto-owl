@@ -1,5 +1,7 @@
 # Zippto Owl — Night Delivery Intelligence
 
+[![CI](https://github.com/vanshsangwan22/zippto-owl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vanshsangwan22/zippto-owl/actions/workflows/ci.yml)
+
 Zippto Owl evaluates whether midnight grocery delivery creates enough customer value to cover its operating costs. It combines data-quality cleaning, order-level unit economics, customer behaviour, and a randomized free-delivery experiment in a filterable Streamlit dashboard.
 
 ## Business problem
