@@ -30,6 +30,16 @@ def currency(value: float) -> str:
     return f"₹{value:,.0f}"
 
 
+def compact_currency(value: float) -> str:
+    """Format large dashboard totals in Indian numbering units to avoid clipping."""
+    magnitude = abs(value)
+    if magnitude >= 10_000_000:
+        return f"₹{value / 10_000_000:,.2f} Cr"
+    if magnitude >= 100_000:
+        return f"₹{value / 100_000:,.2f} L"
+    return currency(value)
+
+
 def money_axis(fig):
     fig.update_yaxes(tickprefix="₹", separatethousands=True)
     return fig
@@ -50,9 +60,9 @@ def show_overview(orders):
     on_time = orders["delivered_minutes"].le(orders["promised_minutes"]).mean() * 100
     kpis = [
         ("Delivered orders", f"{len(orders):,}"),
-        ("Net GMV", currency(orders["net_gmv"].sum())),
+        ("Net GMV", compact_currency(orders["net_gmv"].sum())),
         ("Average order value", currency(orders["gmv"].mean())),
-        ("Contribution margin", currency(orders["contribution_margin"].sum())),
+        ("Contribution margin", compact_currency(orders["contribution_margin"].sum())),
         ("Night order share", f"{night_share:.1f}%"),
         ("Repeat customer rate", f"{repeat_rate:.1f}%"),
         ("On-time delivery", f"{on_time:.1f}%"),
