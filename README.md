@@ -1,81 +1,76 @@
-# Zippto Owl — Night Delivery Intelligence
+# ZIPPTO OWL — Night Delivery Intelligence
 
 [![CI](https://github.com/vanshsangwan22/zippto-owl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vanshsangwan22/zippto-owl/actions/workflows/ci.yml)
 
-Zippto Owl evaluates whether midnight grocery delivery creates enough customer value to cover its operating costs. It combines data-quality cleaning, order-level unit economics, customer behaviour, and a randomized free-delivery experiment in a filterable Streamlit dashboard.
+**Zippto Owl evaluates whether midnight grocery delivery creates enough customer value to cover its operating costs.** The project combines data cleaning, fully loaded order economics, user-level experiment analysis, SQL reconciliation, and a public Streamlit dashboard.
 
-## Business problem
+| Project resource | Link |
+|---|---|
+| Live dashboard | [zippto-owl-2006.streamlit.app](https://zippto-owl-2006.streamlit.app/) |
+| Final report PDF | [reports/final_report.pdf](reports/final_report.pdf) |
+| CFO decision memo | [reports/cfo_memo.md](reports/cfo_memo.md) |
+| 12 business answers | [reports/business_analysis.md](reports/business_analysis.md) |
+| Experiment analysis | [reports/experiment_analysis.md](reports/experiment_analysis.md) |
+| Data quality report | [reports/data_quality_report.md](reports/data_quality_report.md) |
+| SQL reconciliation | [reports/sql_audit.md](reports/sql_audit.md) |
 
-Zippto launched delivery from midnight to 4 AM in four cities and waived delivery fees for a randomly assigned half of customers. Finance and Growth disagreed about whether the service was losing money or building customer habits. This project measures both sides using the supplied 16-week dataset.
+## Decision and findings
 
-## Verified findings
+**Recommendation: modify the program. End the blanket free-delivery waiver and test targeted operating changes before expanding late-night service.**
 
-- **316,981** delivered orders remain after cleaning across all 16 weeks.
-- Since launch, night delivery produced **29,343 orders** and contribution margin of **−₹25.62 per night order**. Day orders contributed **₹94.88 per order**.
-- Night contribution margin per order ranges from **−₹5.61 in Bengaluru** to **−₹56.49 in Hyderabad**. Bengaluru 02:00–03:00 is the least-negative city-hour cell at **−₹4.33 per order**, and still does not break even.
-- Free delivery lifted night orders per assigned user by **14.85%** (95% CI for the absolute difference: 0.0670–0.1262 orders; *p* < 0.001), but lowered night contribution margin by **₹19.55 per assigned user**. The descriptive weekly lift declined to approximately zero by week 8.
-- The four-week weekday-seasonal baseline forecasts **12,156 night orders**, with an approximate conservative range of **7,445–17,652**; rolling backtest WAPE is 7.15%.
-- The CFO memo recommends modifying the program, ending the blanket waiver, and testing targeted operating changes before expansion.
-
-Detailed results: [12 business answers](reports/business_analysis.md), [unit economics](reports/unit_economics.md), [experiment analysis](reports/experiment_analysis.md), and [CFO memo](reports/cfo_memo.md).
-The compiled submission is [final_report.pdf](reports/final_report.pdf).
+- Cleaning leaves **316,981 delivered orders** across the 16-week source period.
+- Since launch, **29,343 night orders** generated **−₹751,693** contribution margin, or **−₹25.62 per order**. Day orders contributed **₹94.88 per order**.
+- Night margin varies by location: **−₹5.61 per order in Bengaluru** to **−₹56.49 in Hyderabad**. Bengaluru 02:00–03:00 is the least-negative city-hour cell at **−₹4.33 per order**, but it is still below break-even.
+- Free delivery lifted night orders per assigned user by **14.85%** (95% CI for the absolute difference: 0.0670–0.1262; *p* < 0.001) and lowered night contribution margin per assigned user by **₹19.55**. The descriptive weekly volume lift faded to approximately zero by week 8.
+- The four-week weekday-seasonal baseline forecasts **12,156 night orders**, with a summed approximate range of **7,445–17,652** and rolling backtest WAPE of **7.15%**.
 
 ## Dashboard
 
+The [live dashboard](https://zippto-owl-2006.streamlit.app/) has nine sections: executive overview, night versus day, city profitability, customer behaviour, experiment, forecast, Ask the Data, operations, and data quality. City, date/week, hour, day/night, and experiment group filters update the relevant views. The experiment inference table reports full-population user-level estimates, confidence intervals, p-values, and Holm-adjusted secondary p-values; descriptive views respond to the dashboard filters.
+
 ![ZIPPTO OWL executive dashboard](assets/dashboard_overview.png)
 
-The dashboard has executive, night/day, city, customer, experiment, forecast, Ask the Data, operations, and data-quality sections. City, date/week, hour band, day/night, and experiment group filters update the relevant views. The ZIP uploader lets a deployed instance load the challenge file without placing it in Git.
+The dashboard loads the official challenge dataset automatically. A sidebar ZIP uploader is available as a fallback. The source archive is not stored in this repository.
 
-## Technology
+## Dataset and definitions
 
-- Python 3.10+
-- Pandas and NumPy for data preparation and calculations
-- DuckDB SQL for an independent audit of the business answers and unit economics
-- SciPy and Statsmodels for experiment inference
-- Plotly for interactive charts
-- Streamlit for the dashboard
-- ReportLab for the reproducible final PDF report
-- pytest for focused calculation and filter tests
+The project uses the supplied [Zippto Night Owl v1.1 challenge archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797833337810-zippto_night_owl_v1.1.zip). It contains orders, customer/store/rider dimensions, experiment assignments, hourly rider costs, the cost sheet, and `questions.md`.
 
-## Dataset
+- **Night:** order time from 00:00 through 03:59 IST; all other hours are day.
+- **Since launch:** 28 September 2026, 00:00 IST onward.
+- **Order denominator:** cleaned delivered orders. Refund rows remain available for financial calculations and are linked to their original delivered order by the terminal `-R` suffix.
+- **Currency:** Indian rupees (INR).
 
-The competition archive contains `orders.csv`, customer/store/rider dimensions, experiment assignments, rider-hour and store costs, and `questions.md`. The archive is intentionally excluded from Git. It is available from the [official challenge dataset link](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797833337810-zippto_night_owl_v1.1.zip). The dashboard downloads this archive automatically when needed; a viewer can also upload a copy in the sidebar. For local analysis, place it at:
+The raw archive and generated processed tables are excluded from Git. For local analysis, download the archive from the link above and place it at `data/raw/zippto_night_owl_v1.1.zip`.
 
-```text
-data/raw/zippto_night_owl_v1.1.zip
-```
+## Data quality and analytical method
 
-Raw files are read without modification; generated cleaned tables are stored under the ignored `data/processed/` directory.
+1. Interpret `app` timestamps as local IST and convert `legacy_pos` UTC timestamps to IST before assigning daypart.
+2. Normalize observed city aliases to four canonical city names.
+3. Resolve repeated order IDs only after comparing normalized business fields. Identical repeats are removed; conflicting records stop the pipeline for review.
+4. Remove test events while retaining negative refund events and cancelled orders for audit.
+5. Calculate net GMV as delivered GMV plus linked negative refund GMV. Calculate net revenue using the supplied 22% goods margin, discounts, and delivery fees; subtract hourly rider cost and ₹7 packaging cost per delivered order.
+6. Include ₹2,300 for each enabled store-night after launch. Allocate active store-night cost across that night's delivered orders. Retain zero-order store-nights as stranded cost and allocate them across the store's observed night orders for per-order reporting.
+7. Analyze experiment outcomes at assigned-user level, keeping users with zero orders in the denominator. Use Welch tests and intervals for continuous outcomes, Newcombe intervals and proportion tests for conversion, and Holm adjustment for secondary outcomes.
 
-## Cleaning and analytical methodology
+The data quality report records before/after counts and each fix. The DuckDB audit independently reproduces the business answers and unit economics from the same cleaned source; **29 of 29** value-level checks pass.
 
-1. Interpret `app` timestamps as local IST and convert `legacy_pos` UTC timestamps to IST.
-2. Normalize observed city spelling and case variants to four canonical city names.
-3. Check repeated `order_id` records after normalization; remove a repeated business event only when its normalized payload matches. Stop for review when records conflict.
-4. Remove test events. Keep negative refund rows and link them to delivered orders using the terminal `-R` suffix.
-5. Use 00:00–03:59 IST as night and 28 September 2026 onward as the launch period.
-6. Calculate net revenue as 22% of GMV after discounts plus delivery fees, with linked refund adjustments. Subtract the supplied hourly rider cost and ₹7 packaging cost per delivered order.
-7. Include ₹2,300 for every enabled store-night after launch. Divide active store-night cost across that night's delivered orders; retain zero-order nights as stranded cost and allocate those costs over the store's observed night orders for reporting.
-8. Analyze the free-delivery experiment at assigned-user level, retaining zero-order users. Use Welch intervals/tests for continuous outcomes, Newcombe intervals and proportion tests for conversion, and Holm adjustment for secondary outcomes.
-
-See [data quality report](reports/data_quality_report.md) for row counts and issue handling.
-
-## Architecture
+## Repository map
 
 ```text
 app.py                       Streamlit dashboard
-src/data_loader.py           Read required archive files
+src/data_loader.py           Read the archive and retrieve its official public copy
 src/data_cleaning.py         Normalize and validate source tables
-src/unit_economics.py        Build order economics and store-night allocations
-src/business_questions.py    Reproducible calculations for the 12 questions
+src/unit_economics.py        Order economics and store-night cost allocation
+src/business_questions.py    Reproducible calculations for all 12 questions
 src/experiment.py            Assignment checks and user-level experiment analysis
-src/forecasting.py           Four-week weekday-seasonal demand forecast and backtest
-src/ask_data.py              Constrained natural-language question router
-src/dashboard_data.py        Prepare filtered dashboard tables
-src/build_final_report.py    Rebuild the submission PDF from verified results
-sql/                         DuckDB business-question and unit-economics queries
-tests/                       Cleaning, economics, experiment, and filter checks
-reports/                     Verified outputs and executive memo
+src/forecasting.py           Four-week weekday-seasonal forecast and backtest
+src/ask_data.py              Grounded natural-language question router
+src/dashboard_data.py        Prepare dashboard tables and metrics
+src/build_final_report.py    Rebuild the final PDF report
+sql/                         DuckDB business-question and economics queries
+tests/                       Cleaning, economics, experiment, forecast, and SQL tests
+reports/                     Analysis tables, decision memo, and final report
 assets/                      Dashboard screenshot
 ```
 
@@ -88,7 +83,15 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 mkdir -p data/raw
-cp /path/to/zippto_night_owl_v1.1.zip data/raw/zippto_night_owl_v1.1.zip
+cp ~/Downloads/1797833337810-zippto_night_owl_v1.1.zip data/raw/zippto_night_owl_v1.1.zip
+python -m streamlit run app.py
+```
+
+The dashboard downloads the official archive automatically when no local archive is present. The copy command is optional when the public download is reachable; an uploaded ZIP also works. If your downloaded file has a different name, replace the source filename in the copy command.
+
+To regenerate the reports and run checks:
+
+```bash
 python -m src.build_clean_data
 python -m src.build_unit_economics
 python -m src.build_business_answers
@@ -96,38 +99,13 @@ python -m src.build_experiment_analysis
 python -m src.build_forecast
 python -m src.build_sql_audit
 python -m src.build_final_report
-python -m streamlit run app.py
-```
-
-On macOS, when the ZIP is in Downloads, the copy command is:
-
-```bash
-cp ~/Downloads/zippto_night_owl_v1.1.zip data/raw/zippto_night_owl_v1.1.zip
-```
-
-To run checks:
-
-```bash
 python -m pytest -q
 ```
 
-## Deployment
+The test suite has 19 checks. GitHub Actions runs the tests and compilation checks on Python 3.10 and 3.13 for pushes and pull requests to `main`.
 
-The app is deployed on Streamlit Community Cloud. It loads the challenge archive from the official public dataset URL and keeps a sidebar uploader as a fallback. The archive is not bundled with the repository.
+## AI use and limitations
 
-**Public dashboard:** [zippto-owl-2006.streamlit.app](https://zippto-owl-2006.streamlit.app/)
+AI helped with planning, implementation, and documentation. The data, schemas, questions, and numerical outputs were checked against reproducible Python calculations, tests, and DuckDB reconciliation. A specific implementation mistake and its correction are documented in [reports/ai_methodology.md](reports/ai_methodology.md). Ask the Data is a constrained intent router over verified calculations, not a generative LLM.
 
-## Limitations and future improvements
-
-- Night store cost is supplied as a flat per-store-night rate; actual store-level costs could change city and hour rankings.
-- Pre-experiment activity is observable only from 3 August through 27 September; earlier customer history is unavailable.
-- The experiment includes eight complete post-launch weeks. Weekly novelty comparisons are descriptive and are not separately significance-tested.
-- The forecast uses a short history and omits holidays, weather, and operational changes.
-- Ask the Data uses explicit intent rules rather than a generative language model; it answers supported metrics and refuses unsupported questions.
-- Future work: add richer forecast regressors and a broader verified question catalogue.
-
-The DuckDB audit is an independent implementation over the same cleaned inputs, not an independent source-data check. Its latest reconciliation is in [sql_audit.md](reports/sql_audit.md); all 29 value-level checks passed.
-
-## AI methodology
-
-See [AI methodology and verification](reports/ai_methodology.md) for the development tasks assisted by AI, the checks applied, and a specific implementation mistake caught and corrected during testing.
+Night store cost uses the supplied flat per-store-night rate. Pre-experiment activity is observable only from 3 August through 27 September. Weekly experiment trends are descriptive and are not separately significance-tested. The forecast uses a short history and excludes holidays, weather, and operational changes.
