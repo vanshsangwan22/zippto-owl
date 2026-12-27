@@ -39,13 +39,13 @@ The dashboard has executive, night/day, city, customer, experiment, forecast, As
 
 ## Dataset
 
-The competition archive contains `orders.csv`, customer/store/rider dimensions, experiment assignments, rider-hour and store costs, and `questions.md`. The archive is intentionally excluded from Git. Obtain the supplied `zippto_night_owl_v1.1.zip` file from the competition materials and place it at:
+The competition archive contains `orders.csv`, customer/store/rider dimensions, experiment assignments, rider-hour and store costs, and `questions.md`. The archive is intentionally excluded from Git. It is available from the [official challenge dataset link](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797833337810-zippto_night_owl_v1.1.zip). The dashboard downloads this archive automatically when needed; a viewer can also upload a copy in the sidebar. For local analysis, place it at:
 
 ```text
 data/raw/zippto_night_owl_v1.1.zip
 ```
 
-The dashboard can also read the ZIP from its sidebar uploader. Raw files are read without modification; generated cleaned tables are stored under the ignored `data/processed/` directory.
+Raw files are read without modification; generated cleaned tables are stored under the ignored `data/processed/` directory.
 
 ## Cleaning and analytical methodology
 
@@ -113,9 +113,9 @@ python -m pytest -q
 
 ## Deployment
 
-The app is configured for Streamlit Community Cloud. Connect this GitHub repository, set the main file to `app.py`, and upload the supplied ZIP in the dashboard sidebar after launch. The archive is not bundled with the deployment.
+The app is deployed on Streamlit Community Cloud. It loads the challenge archive from the official public dataset URL and keeps a sidebar uploader as a fallback. The archive is not bundled with the repository.
 
-**Public dashboard:** not deployed yet.
+**Public dashboard:** [zippto-owl-2006.streamlit.app](https://zippto-owl-2006.streamlit.app/)
 
 ## Limitations and future improvements
 

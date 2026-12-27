@@ -7,12 +7,14 @@ from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 
 from src.dashboard_data import build_dashboard_data
 from src.dashboard_filters import apply_filters
 from src.ask_data import SUGGESTED_QUESTIONS, answer_question
 from src.forecasting import forecast_night_demand
+from src.data_loader import download_public_dataset
 from src.unit_economics import LAUNCH
 
 st.set_page_config(page_title="ZIPPTO OWL | Night Delivery Intelligence", page_icon="🦉", layout="wide", initial_sidebar_state="expanded")
@@ -24,6 +26,11 @@ DEFAULT_ARCHIVE = Path("data/raw/zippto_night_owl_v1.1.zip")
 @st.cache_data(show_spinner=False, max_entries=2)
 def cached_dashboard_data(zip_bytes: bytes) -> dict:
     return build_dashboard_data(zip_bytes)
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def cached_public_dataset() -> bytes:
+    return download_public_dataset()
 
 
 def currency(value: float) -> str:
@@ -414,8 +421,14 @@ if uploaded is not None:
 elif DEFAULT_ARCHIVE.is_file():
     archive_bytes = DEFAULT_ARCHIVE.read_bytes()
 else:
-    st.info("Upload the supplied `zippto_night_owl_v1.1.zip` file to open the dashboard.")
-    st.stop()
+    try:
+        with st.spinner("Loading the supplied challenge dataset…"):
+            archive_bytes = cached_public_dataset()
+    except (requests.RequestException, TimeoutError, ValueError) as exc:
+        st.warning("The challenge dataset could not be downloaded automatically.")
+        st.info("Upload `zippto_night_owl_v1.1.zip` using the Dataset ZIP box in the sidebar.")
+        st.caption(str(exc))
+        st.stop()
 
 with st.spinner("Preparing the cleaned analytical tables…"):
     model = cached_dashboard_data(archive_bytes)

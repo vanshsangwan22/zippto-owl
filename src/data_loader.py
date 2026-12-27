@@ -7,6 +7,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
+import requests
 
 REQUIRED_FILES = {
     "orders": "orders.csv",
@@ -18,6 +19,20 @@ REQUIRED_FILES = {
     "cost_sheet": "cost_sheet.json",
     "questions": "questions.md",
 }
+PUBLIC_DATASET_URL = "https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797833337810-zippto_night_owl_v1.1.zip"
+
+
+def download_public_dataset(timeout: int = 60) -> bytes:
+    """Download the challenge-provided archive without storing it in Git."""
+    try:
+        response = requests.get(PUBLIC_DATASET_URL, timeout=timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise ValueError(f"Could not download the official challenge dataset: {exc}") from exc
+    content = response.content
+    if not content.startswith(b"PK"):
+        raise ValueError("The public dataset URL did not return a ZIP archive")
+    return content
 
 
 def load_dataset(archive_path: str | Path | bytes) -> dict[str, pd.DataFrame | dict | str]:
