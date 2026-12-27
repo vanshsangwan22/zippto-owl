@@ -7,7 +7,7 @@
 | Project resource | Link |
 |---|---|
 | Live dashboard | [zippto-owl-2006.streamlit.app](https://zippto-owl-2006.streamlit.app/) |
-| Final report PDF | [reports/final_report.pdf](reports/final_report.pdf) |
+| Final report PDF (one-page CFO memo plus analysis appendix) | [reports/final_report.pdf](reports/final_report.pdf) |
 | CFO decision memo | [reports/cfo_memo.md](reports/cfo_memo.md) |
 | 12 business answers | [reports/business_analysis.md](reports/business_analysis.md) |
 | Experiment analysis | [reports/experiment_analysis.md](reports/experiment_analysis.md) |

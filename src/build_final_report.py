@@ -10,7 +10,7 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Table, TableStyle
 
 from src.business_questions import calculate_business_answers, parse_business_questions
 from src.data_cleaning import clean_dataset
@@ -38,8 +38,8 @@ def _table(rows, widths, header=True, font_size=8.2):
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
         ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#DDE3ED")),
         ("FONTSIZE", (0, 0), (-1, -1), font_size),
     ]
@@ -74,27 +74,27 @@ def main() -> None:
     answers = calculate_business_answers(cleaned, unit, cleaned.assignments, cleaned.quality, questions)
 
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="CoverTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=24, leading=29, textColor=INK, alignment=TA_CENTER, spaceAfter=8))
-    styles.add(ParagraphStyle(name="Subtitle", parent=styles["Normal"], fontSize=11, leading=15, textColor=MUTED, alignment=TA_CENTER, spaceAfter=20))
-    styles.add(ParagraphStyle(name="Section", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=14, leading=18, textColor=INK, spaceBefore=13, spaceAfter=7, keepWithNext=True))
-    styles.add(ParagraphStyle(name="BodyTextSmall", parent=styles["BodyText"], fontSize=9, leading=13, textColor=INK, spaceAfter=5))
-    styles.add(ParagraphStyle(name="SmallCell", parent=styles["BodyText"], fontSize=7.3, leading=9, textColor=INK))
-    styles.add(ParagraphStyle(name="WhiteCell", parent=styles["BodyText"], fontSize=8, leading=10, textColor=colors.white))
-    styles.add(ParagraphStyle(name="Decision", parent=styles["BodyText"], fontSize=11, leading=16, textColor=INK, spaceAfter=0))
+    styles.add(ParagraphStyle(name="CoverTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=22, leading=25, textColor=INK, alignment=TA_CENTER, spaceAfter=3))
+    styles.add(ParagraphStyle(name="Subtitle", parent=styles["Normal"], fontSize=9.5, leading=12, textColor=MUTED, alignment=TA_CENTER, spaceAfter=7))
+    styles.add(ParagraphStyle(name="Section", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12, leading=14, textColor=INK, spaceBefore=7, spaceAfter=4, keepWithNext=True))
+    styles.add(ParagraphStyle(name="BodyTextSmall", parent=styles["BodyText"], fontSize=8.2, leading=10.2, textColor=INK, spaceAfter=3))
+    styles.add(ParagraphStyle(name="SmallCell", parent=styles["BodyText"], fontSize=7, leading=8.2, textColor=INK))
+    styles.add(ParagraphStyle(name="WhiteCell", parent=styles["BodyText"], fontSize=7.4, leading=8.5, textColor=colors.white))
+    styles.add(ParagraphStyle(name="Decision", parent=styles["BodyText"], fontSize=9.5, leading=12, textColor=INK, spaceAfter=0))
 
     def cell(text, white=False):
         return _p(text, styles["WhiteCell"] if white else styles["SmallCell"])
 
     path = Path("reports/final_report.pdf")
-    doc = SimpleDocTemplate(str(path), pagesize=letter, rightMargin=0.55 * inch, leftMargin=0.55 * inch, topMargin=0.58 * inch, bottomMargin=0.65 * inch, title="Zippto Owl — Night Delivery Intelligence", author="Zippto Owl Analytics")
+    doc = SimpleDocTemplate(str(path), pagesize=letter, rightMargin=0.52 * inch, leftMargin=0.52 * inch, topMargin=0.44 * inch, bottomMargin=0.60 * inch, title="Zippto Owl — Night Delivery Intelligence", author="Zippto Owl Analytics")
     story = [
         _p("ZIPPTO OWL", styles["CoverTitle"]),
-        _p("Night Delivery Intelligence · Final Analysis Report", styles["Subtitle"]),
+        _p("Night Delivery Intelligence · One-page CFO decision memo", styles["Subtitle"]),
         _p("Executive decision", styles["Section"]),
     ]
-    decision = Table([[Paragraph("<b>MODIFY THE PROGRAM. Do not expand late-night service or continue the blanket free-delivery waiver.</b><br/>Keep the standard fee and test targeted operating changes. Bengaluru 02:00–03:00 is the least-negative observed city-hour pocket, but remains below break-even.", styles["Decision"])]], colWidths=[7.1 * inch])
-    decision.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), PALE), ("BOX", (0, 0), (-1, -1), 0.8, PURPLE), ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12), ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
-    story += [decision, _p("The analysis uses the supplied v1.1 challenge archive: 340,249 raw order rows over the 16-week observation period. All currency is Indian rupees (INR).", styles["BodyTextSmall"])]
+    decision = Table([[Paragraph("<b>MODIFY THE PROGRAM.</b> End the blanket fee waiver; do not expand late-night service until targeted changes meet a contribution-margin threshold. Bengaluru 02:00–03:00 is closest to break-even, but still loses money.", styles["Decision"])]], colWidths=[7.16 * inch])
+    decision.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), PALE), ("BOX", (0, 0), (-1, -1), 0.8, PURPLE), ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+    story.append(decision)
 
     daypart = unit.day_night.set_index("day_night")
     story.append(_p("Financial evidence", styles["Section"]))
@@ -104,7 +104,7 @@ def main() -> None:
         store_cost = row["active_store_cost_inr"] + row["allocated_stranded_store_cost_inr"]
         financial_rows.append([cell(label), cell(f"{int(row['delivered_orders']):,}"), cell(f"{row['gross_gmv_inr']:,.0f}"), cell(f"{row['net_revenue_inr']:,.0f}"), cell(f"{store_cost:,.0f}"), cell(f"{row['contribution_margin_inr']:,.0f}"), cell(f"{row['contribution_margin_per_order_inr']:,.2f}")])
     story.append(_table(financial_rows, [0.7 * inch, 0.63 * inch, 0.85 * inch, 0.9 * inch, 0.75 * inch, 1.05 * inch, 0.72 * inch]))
-    story.append(_p(f"Night service contributes INR {abs(daypart.loc['Night', 'contribution_margin_inr']):,.0f} negative across {int(daypart.loc['Night', 'delivered_orders']):,} delivered orders. Night store fixed costs total INR {unit.costs['night_store_cost_total_inr']:,.0f} over {unit.costs['store_night_count']:,} enabled store-nights, including {unit.costs['zero_order_store_night_count']} zero-order store-nights.", styles["BodyTextSmall"]))
+    story.append(_p(f"Night service loses INR {abs(daypart.loc['Night', 'contribution_margin_inr']):,.0f}. The INR {unit.costs['night_store_cost_total_inr']:,.0f} store cost includes {unit.costs['zero_order_store_night_count']} zero-order nights.", styles["BodyTextSmall"]))
 
     city_night = unit.city_day_night.loc[unit.city_day_night["day_night"].eq("Night")].sort_values("contribution_margin_per_order_inr")
     city_rows = [[cell(x, True) for x in ["City", "Night orders", "Night CM", "CM / order"]]]
@@ -116,22 +116,26 @@ def main() -> None:
     cell_hour["cm_per_order"] = cell_hour["cm"] / cell_hour["orders"]
     best = cell_hour.sort_values("cm_per_order").iloc[-1]
     worst = cell_hour.sort_values("cm_per_order").iloc[0]
-    story.append(_p(f"All 16 observed city-hour cells are below break-even. Best: {best['city']} {best['hour_band']} at INR {best['cm_per_order']:.2f}/order. Worst: {worst['city']} {worst['hour_band']} at INR {worst['cm_per_order']:.2f}/order.", styles["BodyTextSmall"]))
+    story.append(_p(f"All 16 city-hour cells lose money. Closest: {best['city']} {best['hour_band']} at INR {best['cm_per_order']:.2f}/order. Worst: {worst['city']} {worst['hour_band']} at INR {worst['cm_per_order']:.2f}/order.", styles["BodyTextSmall"]))
 
     metrics = experiment.metrics.set_index("metric")
     primary = metrics.loc["night_orders"]
     night_conversion = metrics.loc["night_conversion"]
     night_cm = metrics.loc["night_contribution_margin"]
     story.append(_p("Free-delivery experiment", styles["Section"]))
-    story.append(_p(f"Assignment checks passed: {experiment.randomization['assigned_users']:,} assigned users, no duplicate assignments or population mismatches; city balance p={experiment.randomization['city_balance_p_value']:.3f}. Free delivery increased night orders/user by {primary['difference']:.4f} (14.85% lift; 95% CI {primary['difference_ci_low']:.4f} to {primary['difference_ci_high']:.4f}; p&lt;0.001). Night conversion changed by {night_conversion['difference'] * 100:.2f} percentage points (p={night_conversion['p_value']:.3f}). Night contribution margin/user fell by INR {abs(night_cm['difference']):.2f} (95% CI {night_cm['difference_ci_low']:.2f} to {night_cm['difference_ci_high']:.2f}; Holm-adjusted p&lt;0.001). Weekly lift declined from 36.57% in week 1 to approximately zero in week 8; this weekly trend is descriptive.", styles["BodyTextSmall"]))
+    story.append(_p(f"For {experiment.randomization['assigned_users']:,} assigned users, city balance passed (p={experiment.randomization['city_balance_p_value']:.3f}). Free delivery added {primary['difference']:.4f} night orders/user (14.85%; 95% CI {primary['difference_ci_low']:.4f} to {primary['difference_ci_high']:.4f}; p&lt;0.001), but reduced night CM/user by INR {abs(night_cm['difference']):.2f} (95% CI {night_cm['difference_ci_low']:.2f} to {night_cm['difference_ci_high']:.2f}; Holm p&lt;0.001). Night conversion changed +{night_conversion['difference'] * 100:.2f} pp (p={night_conversion['p_value']:.3f}); weekly lift faded to zero by week 8 (descriptive).", styles["BodyTextSmall"]))
 
     story.append(_p("Decision and actions", styles["Section"]))
     for item in [
         "End the blanket delivery-fee waiver; the treatment increased order frequency but reduced contribution margin.",
-        "Pause or redesign Hyderabad and Gurugram late-night operations. Test pricing, minimum baskets, rider batching, and staffing in Bengaluru, starting with 02:00–03:00.",
-        "Set a contribution-margin-per-assigned-user threshold before another pilot and require several complete weeks above it before expansion.",
+        "Pause or redesign Hyderabad and Gurugram. Test fees, minimum baskets, batching, and staffing in Bengaluru, starting at 02:00–03:00.",
+        "Set a contribution-margin-per-assigned-user threshold; require several complete weeks above it before expansion.",
     ]:
         story.append(_p("• " + item, styles["BodyTextSmall"]))
+
+    story.append(_p("Risks and limits", styles["Section"]))
+    story.append(_p("The experiment covers eight complete weeks; weekly trends are descriptive. Flat store-night costs and short demand history may change city/hour rankings and forecast accuracy.", styles["BodyTextSmall"]))
+    story.append(PageBreak())
 
     story.append(_p("Answers to the 12 business questions", styles["Section"]))
     answer_rows = [[cell("#", True), cell("Answer", True)]]
