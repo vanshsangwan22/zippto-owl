@@ -80,6 +80,7 @@ def main() -> None:
     styles.add(ParagraphStyle(name="BodyTextSmall", parent=styles["BodyText"], fontSize=8.2, leading=10.2, textColor=INK, spaceAfter=3))
     styles.add(ParagraphStyle(name="SmallCell", parent=styles["BodyText"], fontSize=7, leading=8.2, textColor=INK))
     styles.add(ParagraphStyle(name="WhiteCell", parent=styles["BodyText"], fontSize=7.4, leading=8.5, textColor=colors.white))
+    styles.add(ParagraphStyle(name="CalcCell", parent=styles["BodyText"], fontName="Courier", fontSize=5.8, leading=7.1, textColor=MUTED))
     styles.add(ParagraphStyle(name="Decision", parent=styles["BodyText"], fontSize=9.5, leading=12, textColor=INK, spaceAfter=0))
 
     def cell(text, white=False):
@@ -137,27 +138,49 @@ def main() -> None:
     story.append(_p("The experiment covers eight complete weeks; weekly trends are descriptive. Flat store-night costs and short demand history may change city/hour rankings and forecast accuracy.", styles["BodyTextSmall"]))
     story.append(PageBreak())
 
-    story.append(_p("Answers to the 12 business questions", styles["Section"]))
-    answer_rows = [[cell("#", True), cell("Answer", True)]]
-    for item in answers:
-        answer_rows.append([cell(str(item["number"])), cell(item["answer"])])
-    story.append(_table(answer_rows, [0.34 * inch, 6.72 * inch], font_size=7.4))
+    question_widths = [0.28 * inch, 4.25 * inch, 2.91 * inch]
+    for start in (0, 6):
+        end = start + 6
+        if start:
+            story.append(PageBreak())
+        story.append(_p(f"12 business questions · {start + 1}–{end}", styles["Section"]))
+        answer_rows = [[cell("#", True), cell("Question and answer", True), cell("Python calculation", True)]]
+        for item in answers[start:end]:
+            question = html.escape(item["question"].replace("**", ""))
+            answer = html.escape(item["answer"].replace("₹", "INR "))
+            question_and_answer = Paragraph(
+                f"<b>{question}</b><br/><font color='{PURPLE.hexval()}'><b>Answer:</b></font> {answer}",
+                styles["SmallCell"],
+            )
+            calculation_text = item["calculation"]
+            if item["number"] == 2:
+                calculation_text = "unit_economics.orders.groupby('city').net_gmv.sum()\n.sort_values(ascending=False)"
+            elif item["number"] == 7:
+                calculation_text = "city_day_night[day_night == 'Night']\n.sort_values('contribution_margin_per_order_inr')\n.iloc[0]"
+            calculation = Paragraph("<br/>".join(html.escape(line) for line in calculation_text.splitlines()), styles["CalcCell"])
+            answer_rows.append([
+                cell(str(item["number"])),
+                question_and_answer,
+                calculation,
+            ])
+        story.append(_table(answer_rows, question_widths, font_size=6.8))
 
+    story.append(PageBreak())
+    story.append(_p("Data quality and supporting analysis", styles["Section"]))
     quality = cleaned.quality
-    story.append(_p("Data quality and verification", styles["Section"]))
     quality_rows = [[cell("Check", True), cell("Result", True)],
                     [cell("Raw rows / cleaned delivered"), cell(f"{quality['raw_rows']:,} / {quality['cleaned_delivered_rows']:,}")],
                     [cell("Duplicate order rows removed"), cell(f"{quality['duplicate_order_rows_removed']:,}")],
                     [cell("UTC timestamps converted to IST"), cell(f"{quality['utc_timestamp_rows']:,}")],
                     [cell("Raw test rows flagged"), cell(f"{quality['raw_test_rows_flagged']:,} ({quality['test_rows_removed']:,} unique test events removed)")],
-                    [cell("Invalid required rows / unmatched refunds"), cell(f"{quality['invalid_required_rows']} / {quality['unmatched_refund_rows']}")],
+                    [cell("Invalid required fields / unmatched refunds"), cell(f"{quality['invalid_required_rows']} / {quality['unmatched_refund_rows']}")],
                     [cell("DuckDB/Python reconciliation"), cell(f"{int(sql_checks['passed'].sum())}/{len(sql_checks)} value checks passed")]]
     story.append(_table(quality_rows, [2.6 * inch, 4.46 * inch]))
 
     total_forecast = forecast.weekly[["predicted_night_orders", "lower_95_approx", "upper_95_approx"]].sum()
     story.append(_p("Forecast and limitations", styles["Section"]))
     story.append(_p(f"A weekday-seasonal baseline forecasts {total_forecast['predicted_night_orders']:,.0f} night orders for {forecast.backtest['forecast_start']} to {forecast.backtest['forecast_end']}; summed approximate daily ranges give {total_forecast['lower_95_approx']:,.0f}–{total_forecast['upper_95_approx']:,.0f}. Rolling backtest WAPE is {forecast.backtest['selected_wape_pct']:.2f}%. The model has a short history and excludes holidays, weather, and capacity changes. Pre-experiment customer activity is only observed from 3 August through 27 September. City-hour and weekly experiment breakdowns are descriptive, not separately randomized inference. Store costs use the supplied flat per-store-night rate.", styles["BodyTextSmall"]))
-    story.append(_p("Methods: Python/Pandas and DuckDB; user-level intention-to-treat experiment analysis; Welch tests and intervals for continuous outcomes, Newcombe intervals and proportion tests for binary outcomes, Holm adjustment for secondary experiment outcomes. Source values and full calculation tables are in the accompanying Markdown reports.", styles["BodyTextSmall"]))
+    story.append(_p("Methods: Python/Pandas and DuckDB; user-level intention-to-treat experiment analysis; Welch tests and intervals for continuous outcomes, Newcombe intervals and proportion tests for binary outcomes, Holm adjustment for secondary experiment outcomes. Source values and full calculations are in the repository.", styles["BodyTextSmall"]))
 
     doc.build(story, onFirstPage=_page_footer, onLaterPages=_page_footer)
     print(f"Wrote {path} ({path.stat().st_size:,} bytes)")
